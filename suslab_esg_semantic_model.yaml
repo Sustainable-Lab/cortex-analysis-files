@@ -1,0 +1,678 @@
+name: SUSLAB_ESG_AI_READY
+description: >
+  AI-ready ESG dataset for Japanese listed companies. Covers quantitative ESG
+  metrics (GHG emissions by scope, energy, water, waste, workforce diversity,
+  board governance, financials), board skill matrix, and structured TCFD
+  disclosure text.
+
+tables:
+
+  - name: esg_quant_metrics
+    description: >
+      Normalized long-format ESG fact table. One row per company, fiscal year,
+      and metric. Join to esg_metric_master for unit, aggregation rules, and
+      AI-readable descriptions. Never SUM metrics where is_ratio = TRUE.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: FACT_ESG_QUANT_METRIC
+    dimensions:
+      - name: security_code
+        synonyms:
+          - ticker
+          - company
+          - stock code
+          - bb_ticker
+          - 銘柄コード
+        description: Bloomberg ticker or security identifier for the company.
+        expr: SECURITY_CODE
+        data_type: TEXT
+      - name: fiscal_year
+        synonyms:
+          - year
+          - FY
+          - fiscal year
+          - 財務年度
+          - 決算年度
+        description: Fiscal year the metric was reported for.
+        expr: FISCAL_YEAR
+        data_type: NUMBER
+      - name: metric_code
+        synonyms:
+          - metric
+          - indicator
+          - KPI
+        description: >
+          Standardized metric identifier. See esg_metric_master for full
+          definition, unit, and aggregation rule.
+        expr: METRIC_CODE
+        data_type: TEXT
+      - name: scope
+        synonyms:
+          - emissions scope
+          - GHG scope
+        description: "Scope1 / Scope2 / Scope3 / NA"
+        expr: SCOPE
+        data_type: TEXT
+      - name: unit
+        description: Unit of value_numeric (tCO2e, %, persons, JPY, m3, etc.)
+        expr: UNIT
+        data_type: TEXT
+      - name: boundary
+        description: "Reporting boundary: consolidated / non_consolidated / unknown"
+        expr: BOUNDARY
+        data_type: TEXT
+      - name: calculation_method
+        description: "disclosed / estimated / location-based / market-based / calculated"
+        expr: CALCULATION_METHOD
+        data_type: TEXT
+      - name: estimated_flag
+        description: TRUE if the value was estimated rather than directly measured.
+        expr: ESTIMATED_FLAG
+        data_type: BOOLEAN
+      - name: source_type
+        description: "Source of the data: database_import / annual report / integrated report"
+        expr: SOURCE_TYPE
+        data_type: TEXT
+      - name: source_url
+        description: URL to the source document, if available.
+        expr: SOURCE_URL
+        data_type: TEXT
+      - name: data_version
+        description: Version date of the data load (YYYY-MM-DD).
+        expr: DATA_VERSION
+        data_type: TEXT
+    measures:
+      - name: value_numeric
+        synonyms:
+          - value
+          - amount
+          - figure
+          - metric value
+          - result
+        description: >
+          The numeric value of the metric. Always check metric_code and
+          aggregation_rule in esg_metric_master before aggregating.
+          Never SUM ratio metrics (is_ratio = TRUE in esg_metric_master).
+          Use AVG for those.
+        expr: VALUE_NUMERIC
+        data_type: NUMBER
+        default_aggregation: sum
+
+  - name: esg_metric_master
+    description: >
+      Master table for all ESG metric definitions. Contains aggregation rules,
+      units, synonyms, and AI interpretation instructions per metric code.
+      Always join here to confirm whether a metric should be SUMmed or AVGed.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: DIM_ESG_METRIC
+    primary_key:
+      columns:
+        - METRIC_CODE
+    dimensions:
+      - name: metric_code
+        expr: METRIC_CODE
+        data_type: TEXT
+      - name: metric_name_en
+        synonyms:
+          - metric name
+          - indicator name
+        expr: METRIC_NAME_EN
+        data_type: TEXT
+      - name: metric_name_ja
+        expr: METRIC_NAME_JA
+        data_type: TEXT
+      - name: metric_category
+        synonyms:
+          - ESG category
+          - pillar
+          - E S G
+        description: "E = Environmental, S = Social, G = Governance, FINANCIAL"
+        expr: METRIC_CATEGORY
+        data_type: TEXT
+      - name: aggregation_rule
+        description: "SUM or AVG. Never override this rule."
+        expr: AGGREGATION_RULE
+        data_type: TEXT
+      - name: is_ratio
+        description: "TRUE means this metric must not be SUMmed across companies."
+        expr: IS_RATIO
+        data_type: BOOLEAN
+      - name: is_additive
+        description: "TRUE means values can be safely added across companies or time."
+        expr: IS_ADDITIVE
+        data_type: BOOLEAN
+      - name: unit_default
+        expr: UNIT_DEFAULT
+        data_type: TEXT
+      - name: synonyms_en
+        expr: SYNONYMS_EN
+        data_type: TEXT
+      - name: synonyms_ja
+        expr: SYNONYMS_JA
+        data_type: TEXT
+      - name: description_for_ai
+        expr: DESCRIPTION_FOR_AI
+        data_type: TEXT
+
+  - name: companies
+    description: >
+      Company master table for Japanese listed companies. Use to filter by
+      industry, look up Japanese company names, or join to ESG data.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: DIM_COMPANY
+    primary_key:
+      columns:
+        - SECURITY_CODE
+    dimensions:
+      - name: company_id
+        expr: COMPANY_ID
+        data_type: TEXT
+      - name: security_code
+        synonyms:
+          - ticker
+          - stock code
+          - bb_ticker
+        expr: SECURITY_CODE
+        data_type: TEXT
+      - name: company_name_ja
+        synonyms:
+          - company name
+          - 会社名
+          - 企業名
+          - Japanese company name
+        expr: COMPANY_NAME_JA
+        data_type: TEXT
+      - name: company_name_en
+        synonyms:
+          - English company name
+          - company name in English
+        expr: COMPANY_NAME_EN
+        data_type: TEXT
+      - name: industry_name
+        synonyms:
+          - industry
+          - sector
+          - 業種
+          - business sector
+        expr: INDUSTRY_NAME
+        data_type: TEXT
+      - name: industry_code
+        expr: INDUSTRY_CODE
+        data_type: TEXT
+      - name: market
+        synonyms:
+          - exchange
+          - listing
+          - TSE
+          - stock exchange
+        expr: MARKET
+        data_type: TEXT
+
+  - name: board_skills
+    description: >
+      Director-level board skill matrix. One row per director per skill per company.
+      Skills are actual expertise areas disclosed by each company (e.g. 企業経営,
+      財務・会計, リスクマネジメント) from a 24,135-term vocabulary.
+      TO_FY is the most recent fiscal year the director held this role.
+      Count DISTINCT board_member_name unless the user asks for record counts.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: FACT_BOARD_SKILL
+    dimensions:
+      - name: security_code
+        expr: SECURITY_CODE
+        data_type: TEXT
+      - name: company_name_ja
+        expr: COMPANY_NAME_JA
+        data_type: TEXT
+      - name: industry_code
+        expr: INDUSTRY_CODE
+        data_type: TEXT
+      - name: board_member_name
+        synonyms:
+          - director
+          - board member
+          - 取締役
+          - director name
+          - person name
+        expr: BOARD_MEMBER_NAME
+        data_type: TEXT
+      - name: age
+        description: Director age at time of data capture.
+        expr: AGE
+        data_type: NUMBER
+      - name: from_fy
+        description: First fiscal year this director held the role.
+        expr: FROM_FY
+        data_type: NUMBER
+      - name: to_fy
+        synonyms:
+          - fiscal year
+          - year
+          - FY
+        description: Most recent fiscal year this director held the role.
+        expr: TO_FY
+        data_type: NUMBER
+      - name: tenure
+        description: Number of years the director has held the role.
+        expr: TENURE
+        data_type: NUMBER
+      - name: skill_id
+        expr: SKILL_ID
+        data_type: NUMBER
+      - name: skill_name_ja
+        synonyms:
+          - skill
+          - expertise
+          - competency
+          - board skill
+          - スキル
+        description: Japanese name of the director's disclosed skill or expertise area.
+        expr: SKILL_NAME_JA
+        data_type: TEXT
+
+  - name: tcfd_disclosures
+    description: >
+      Structured TCFD disclosure text. One row per company per TCFD topic.
+      Use text_raw for citations and quotations — do not paraphrase it.
+      Use has_disclosure to check if a company disclosed on a given topic.
+      If has_disclosure = FALSE, state that no disclosure text is available.
+      Do not fabricate or infer missing disclosures.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: FACT_TCFD_DISCLOSURE_TEXT
+    dimensions:
+      - name: security_code
+        expr: SECURITY_CODE
+        data_type: TEXT
+      - name: company_name_ja
+        expr: COMPANY_NAME_JA
+        data_type: TEXT
+      - name: topic_code
+        expr: TOPIC_CODE
+        data_type: TEXT
+      - name: tcfd_pillar
+        synonyms:
+          - TCFD category
+          - pillar
+          - TCFD pillar
+        description: "Governance / Strategy / Risk Management / Metrics and Targets"
+        expr: TCFD_PILLAR
+        data_type: TEXT
+      - name: tcfd_topic
+        synonyms:
+          - TCFD topic
+          - disclosure topic
+          - topic
+        expr: TCFD_TOPIC
+        data_type: TEXT
+      - name: topic_name_ja
+        description: Japanese label for the TCFD topic as it appears in the source disclosure.
+        expr: TOPIC_NAME_JA
+        data_type: TEXT
+      - name: has_disclosure
+        description: "TRUE if the company provided non-empty text for this topic."
+        expr: HAS_DISCLOSURE
+        data_type: BOOLEAN
+      - name: text_raw
+        description: >
+          Original source disclosure text. Use for citations.
+          Do not modify or summarize when returning to the user as evidence.
+        expr: TEXT_RAW
+        data_type: TEXT
+      - name: text_normalized
+        description: Whitespace-normalized version of text_raw for search.
+        expr: TEXT_NORMALIZED
+        data_type: TEXT
+    measures:
+      - name: text_length
+        description: >
+          Character count of disclosure text. Use as a proxy for disclosure
+          depth and completeness.
+        expr: TEXT_LENGTH
+        data_type: NUMBER
+        default_aggregation: avg
+
+  - name: tcfd_topic_master
+    description: Master list of TCFD pillars and topics with Japanese translations.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: DIM_TCFD_TOPIC
+    primary_key:
+      columns:
+        - TOPIC_CODE
+    dimensions:
+      - name: topic_code
+        expr: TOPIC_CODE
+        data_type: TEXT
+      - name: tcfd_pillar
+        expr: TCFD_PILLAR
+        data_type: TEXT
+      - name: tcfd_topic
+        expr: TCFD_TOPIC
+        data_type: TEXT
+      - name: topic_name_ja
+        expr: TOPIC_NAME_JA
+        data_type: TEXT
+      - name: synonyms_en
+        expr: SYNONYMS_EN
+        data_type: TEXT
+
+  - name: board_skill_master
+    description: >
+      Vocabulary of 24,135 board skill terms disclosed by Japanese listed companies.
+      Each row is one unique Japanese skill name. Use skill_name_ja to look up
+      directors with a specific expertise.
+    base_table:
+      database: SUSLAB_AI_READY
+      schema: MART
+      table: DIM_BOARD_SKILL
+    primary_key:
+      columns:
+        - SKILL_ID
+    dimensions:
+      - name: skill_id
+        expr: SKILL_ID
+        data_type: NUMBER
+      - name: skill_name_ja
+        synonyms:
+          - skill name
+          - expertise name
+          - スキル名
+        expr: SKILL_NAME_JA
+        data_type: TEXT
+      - name: skill_category
+        expr: SKILL_CATEGORY
+        data_type: TEXT
+
+relationships:
+  - name: metrics_to_master
+    left_table: esg_quant_metrics
+    right_table: esg_metric_master
+    relationship_columns:
+      - left_column: METRIC_CODE
+        right_column: METRIC_CODE
+
+  - name: metrics_to_companies
+    left_table: esg_quant_metrics
+    right_table: companies
+    relationship_columns:
+      - left_column: SECURITY_CODE
+        right_column: SECURITY_CODE
+
+  - name: board_to_companies
+    left_table: board_skills
+    right_table: companies
+    relationship_columns:
+      - left_column: SECURITY_CODE
+        right_column: SECURITY_CODE
+
+  - name: tcfd_to_companies
+    left_table: tcfd_disclosures
+    right_table: companies
+    relationship_columns:
+      - left_column: SECURITY_CODE
+        right_column: SECURITY_CODE
+
+  - name: board_skills_to_master
+    left_table: board_skills
+    right_table: board_skill_master
+    relationship_columns:
+      - left_column: SKILL_ID
+        right_column: SKILL_ID
+
+  - name: tcfd_to_topic_master
+    left_table: tcfd_disclosures
+    right_table: tcfd_topic_master
+    relationship_columns:
+      - left_column: TOPIC_CODE
+        right_column: TOPIC_CODE
+
+custom_instructions: >
+  Always use the latest available FISCAL_YEAR when the user does not specify a year.
+  For GHG questions without a scope specified, return Scope 1, Scope 2, and Scope 3 as separate rows when available.
+  Never SUM metrics where IS_RATIO = TRUE in DIM_ESG_METRIC. Always use AVG for those metrics.
+  Always include FISCAL_YEAR, UNIT, SOURCE_TYPE, and SOURCE_URL when returning ESG quantitative metrics.
+  If ESTIMATED_FLAG = TRUE, label the returned value as estimated in the response.
+  For board skill questions, count DISTINCT BOARD_MEMBER_NAME unless the user explicitly asks for row counts.
+  For TCFD questions, always return TOPIC_CODE, TCFD_PILLAR, TCFD_TOPIC, TOPIC_NAME_JA, HAS_DISCLOSURE, and TEXT_RAW.
+  If HAS_DISCLOSURE = FALSE for a TCFD topic, state that no disclosure text is available. Do not fabricate or infer content.
+  If a company name matches multiple rows, ask the user for clarification before returning results.
+  If a requested metric is not in DIM_ESG_METRIC, state that the metric is not available in the dataset.
+  For ratio metrics such as FEMALE_BOARD_RATIO, BOARD_INDEPENDENCE, FEMALE_MANAGER_RATIO, always use AVG when aggregating across companies or industries.
+  When returning board skill results, always include SKILL_NAME_JA to show the specific expertise area of each director.
+  BOARD_AVG_TENURE has known bad data where a calendar year (e.g. 2028) was stored as tenure. Always filter with value_numeric < 100 when querying this metric.
+  AVG_TRAINING_HOURS and TRAINING_SPEND_PER_EMP have known outliers where some companies reported totals instead of per-employee figures. Filter AVG_TRAINING_HOURS < 5000 and TRAINING_SPEND_PER_EMP < 10000000 before aggregating.
+  ROE has extreme outliers from near-zero equity companies. Filter ABS(value_numeric) < 500 for cross-company comparisons.
+
+verified_queries:
+
+  - name: scope123_by_company_year
+    question: Show Scope 1, 2, and 3 emissions for each company by year.
+    sql: |
+      SELECT f.security_code, f.fiscal_year, f.scope,
+             SUM(f.value_numeric) AS ghg_tco2e, f.unit
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code IN ('GHG_SCOPE1','GHG_SCOPE2_LOCATION','GHG_SCOPE3')
+      GROUP BY 1,2,3,5
+      ORDER BY 1,2,3
+
+  - name: female_board_ratio_above_30
+    question: Which companies have a female board ratio above 30%?
+    sql: |
+      SELECT f.security_code, f.fiscal_year, f.value_numeric AS female_board_pct
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'FEMALE_BOARD_RATIO'
+        AND f.value_numeric > 30
+      ORDER BY f.value_numeric DESC
+
+  - name: top10_ghg_emitters_latest_year
+    question: Who are the top 10 GHG emitters in the most recent year?
+    sql: |
+      SELECT f.security_code, f.fiscal_year, SUM(f.value_numeric) AS total_ghg_tco2e
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'GHG_TOTAL'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'GHG_TOTAL')
+      GROUP BY 1,2
+      ORDER BY total_ghg_tco2e DESC
+      LIMIT 10
+
+  - name: board_independence_latest_year
+    question: What is the board independence ratio by company in the latest year?
+    sql: |
+      SELECT f.security_code, f.fiscal_year, AVG(f.value_numeric) AS board_independence_pct
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'BOARD_INDEPENDENCE'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'BOARD_INDEPENDENCE')
+      GROUP BY 1,2
+      ORDER BY board_independence_pct DESC
+
+  - name: ghg_trend_single_company
+    question: Show the GHG emissions trend for a specific company across all years.
+    sql: |
+      SELECT f.security_code, f.fiscal_year, f.metric_code,
+             SUM(f.value_numeric) AS value, f.unit
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code IN ('GHG_SCOPE1','GHG_SCOPE2_LOCATION','GHG_SCOPE3')
+        AND f.security_code = '{{security_code}}'
+      GROUP BY 1,2,3,5
+      ORDER BY 2,3
+
+  - name: renewable_energy_top_companies
+    question: Which companies use the most renewable energy?
+    sql: |
+      SELECT f.security_code, f.fiscal_year, SUM(f.value_numeric) AS renewable_mwh
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'RENEWABLE_ENERGY'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'RENEWABLE_ENERGY')
+      GROUP BY 1,2
+      ORDER BY renewable_mwh DESC
+
+  - name: female_manager_ratio_by_industry
+    question: What is the average female manager ratio by industry?
+    sql: |
+      SELECT c.industry_name, f.fiscal_year,
+             AVG(f.value_numeric) AS avg_female_manager_pct
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      JOIN SUSLAB_AI_READY.MART.DIM_COMPANY c ON f.security_code = c.security_code
+      WHERE f.metric_code = 'FEMALE_MANAGER_RATIO'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'FEMALE_MANAGER_RATIO')
+      GROUP BY 1,2
+      ORDER BY avg_female_manager_pct DESC
+
+  - name: turnover_rate_comparison
+    question: Compare employee turnover rates across companies in the latest year.
+    sql: |
+      SELECT f.security_code, f.fiscal_year, f.value_numeric AS turnover_pct
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'TURNOVER_RATE'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'TURNOVER_RATE')
+      ORDER BY f.value_numeric DESC
+
+  - name: water_discharged_trend
+    question: Show water discharged trends over time for all companies.
+    sql: |
+      SELECT f.security_code, f.fiscal_year, SUM(f.value_numeric) AS water_m3
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'WATER_DISCHARGED'
+      GROUP BY 1,2
+      ORDER BY 1,2
+
+  - name: waste_recycling_ratio_top
+    question: Which companies have the highest waste recycling ratio?
+    sql: |
+      SELECT f.security_code, f.fiscal_year, AVG(f.value_numeric) AS recycling_pct
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'WASTE_RECYCLED_RATIO'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'WASTE_RECYCLED_RATIO')
+      GROUP BY 1,2
+      ORDER BY recycling_pct DESC
+
+  - name: board_skill_risk_management
+    question: Which companies have directors with risk management expertise?
+    sql: |
+      SELECT b.security_code, b.to_fy,
+             COUNT(DISTINCT b.board_member_name) AS directors
+      FROM SUSLAB_AI_READY.MART.FACT_BOARD_SKILL b
+      WHERE b.skill_name_ja = 'リスクマネジメント'
+      GROUP BY 1,2
+      ORDER BY directors DESC
+
+  - name: board_skill_finance_directors
+    question: Which companies have directors with finance or accounting expertise?
+    sql: |
+      SELECT b.security_code, b.to_fy,
+             b.board_member_name, b.skill_name_ja
+      FROM SUSLAB_AI_READY.MART.FACT_BOARD_SKILL b
+      WHERE b.skill_name_ja IN ('財務・会計', '経理・財務', '会計・財務')
+      ORDER BY 1,2
+
+  - name: board_skill_coverage_by_company
+    question: Show all board skills by company in the latest year.
+    sql: |
+      SELECT b.security_code, b.to_fy, b.skill_name_ja,
+             COUNT(DISTINCT b.board_member_name) AS directors_with_skill
+      FROM SUSLAB_AI_READY.MART.FACT_BOARD_SKILL b
+      WHERE b.to_fy = (SELECT MAX(to_fy) FROM SUSLAB_AI_READY.MART.FACT_BOARD_SKILL)
+      GROUP BY 1,2,3
+      ORDER BY 1,3
+
+  - name: tcfd_transition_risk_disclosures
+    question: Which companies disclose transition risks related to carbon pricing?
+    sql: |
+      SELECT t.security_code, t.company_name_ja, t.topic_code, t.tcfd_topic,
+             t.text_raw, t.text_length
+      FROM SUSLAB_AI_READY.MART.FACT_TCFD_DISCLOSURE_TEXT t
+      WHERE t.topic_code = 'STRATEGY_TRANSITION_RISK'
+        AND t.has_disclosure = TRUE
+      ORDER BY t.text_length DESC
+
+  - name: tcfd_scenario_analysis_coverage
+    question: Which companies have completed scenario analysis disclosures?
+    sql: |
+      SELECT t.security_code, t.company_name_ja,
+             t.has_disclosure, t.text_length, t.text_raw
+      FROM SUSLAB_AI_READY.MART.FACT_TCFD_DISCLOSURE_TEXT t
+      WHERE t.topic_code = 'STRATEGY_SCENARIO'
+      ORDER BY t.text_length DESC
+
+  - name: esg_full_profile_single_company
+    question: Give me a full ESG summary for one company in the latest year.
+    sql: |
+      SELECT f.security_code, f.fiscal_year, m.metric_category,
+             f.metric_code, m.metric_name_en, f.value_numeric, f.unit,
+             f.source_type, f.source_url
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      JOIN SUSLAB_AI_READY.MART.DIM_ESG_METRIC m ON f.metric_code = m.metric_code
+      WHERE f.security_code = '{{security_code}}'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE security_code = '{{security_code}}')
+      ORDER BY m.metric_category, f.metric_code
+
+  - name: scope3_cat1_disclosing_companies
+    question: Which companies disclose Scope 3 Category 1 emissions?
+    sql: |
+      SELECT f.security_code, f.fiscal_year, f.value_numeric AS scope3_cat1_tco2e
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'GHG_SCOPE3_CAT1'
+      ORDER BY f.value_numeric DESC
+
+  - name: childcare_leave_men_comparison
+    question: Which companies have the highest male childcare leave take-up rate?
+    sql: |
+      SELECT f.security_code, f.fiscal_year,
+             f.value_numeric AS male_childcare_leave_pct
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'CHILDCARE_LEAVE_MEN'
+        AND f.fiscal_year = (
+            SELECT MAX(fiscal_year) FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC
+            WHERE metric_code = 'CHILDCARE_LEAVE_MEN')
+      ORDER BY f.value_numeric DESC
+
+  - name: revenue_vs_ghg_intensity
+    question: Compare revenue against GHG intensity per sales across companies.
+    sql: |
+      SELECT r.security_code, r.fiscal_year,
+             r.value_numeric AS revenue_jpy,
+             i.value_numeric AS ghg_intensity_per_sales
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC r
+      JOIN SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC i
+        ON r.security_code = i.security_code
+       AND r.fiscal_year = i.fiscal_year
+      WHERE r.metric_code = 'REVENUE'
+        AND i.metric_code = 'GHG_INT_SALES'
+      ORDER BY r.value_numeric DESC
+
+  - name: female_board_ratio_trend_all
+    question: How has the female board ratio trended over time across all companies?
+    sql: |
+      SELECT f.fiscal_year,
+             AVG(f.value_numeric) AS avg_female_board_pct,
+             MIN(f.value_numeric) AS min_pct,
+             MAX(f.value_numeric) AS max_pct,
+             COUNT(DISTINCT f.security_code) AS company_count
+      FROM SUSLAB_AI_READY.MART.FACT_ESG_QUANT_METRIC f
+      WHERE f.metric_code = 'FEMALE_BOARD_RATIO'
+      GROUP BY 1
+      ORDER BY 1
