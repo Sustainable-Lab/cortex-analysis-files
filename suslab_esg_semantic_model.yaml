@@ -12,6 +12,11 @@ tables:
       Normalized long-format ESG fact table. One row per company, fiscal year,
       and metric. Join to esg_metric_master for unit, aggregation rules, and
       AI-readable descriptions. Never SUM metrics where is_ratio = TRUE.
+      Scoped to 306 Prime-listed companies only — this is a subset of the
+      companies table (DIM_COMPANY has ~5,304 companies total). Do not assume
+      every company in the companies table has ESG quant data; check
+      COUNT(DISTINCT security_code) on this table before stating coverage
+      or computing "% of companies" figures.
     base_table:
       database: SUSLAB_AI_READY
       schema: MART
