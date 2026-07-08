@@ -17,13 +17,13 @@ metrics data dictionary, and TCFD disclosure structure.
 | **Coverage** | 309 Japanese companies listed on the TSE Prime Market |
 | **Fiscal years** | FY2018 – FY2026 (9 years; most recent year is still being updated as companies file disclosures) |
 | **Data domains** | Quantitative ESG metrics, corporate financials, board governance & skills matrix, structured TCFD disclosure text |
-| **Company identifier** | Bloomberg ticker (e.g. `7203 JP Equity`) |
+| **Company identifier** | Ticker (e.g. `7203 JP Equity`) |
 | **Delivery** | Snowflake Secure Share, consumed via Snowflake Marketplace |
 
 ## 2. Company Universe
 
 The dataset tracks **309 Prime Market-listed companies** covered by Terrast's
-ESG data collection. Companies are identified by Bloomberg ticker
+ESG data collection. Companies are identified by Ticker
 (`security_code`, e.g. `7203 JP Equity`).
 
 - All 309 companies appear in the TCFD disclosure text table.
@@ -56,7 +56,7 @@ One row per company × fiscal year × metric.
 
 | Column | Type | Description |
 |---|---|---|
-| `security_code` | TEXT | Bloomberg ticker / company identifier |
+| `security_code` | TEXT | Ticker / company identifier |
 | `fiscal_year` | NUMBER | Fiscal year the metric was reported for |
 | `metric_code` | TEXT | Standardized metric identifier — see `esg_metric_master` |
 | `value_numeric` | NUMBER | The metric's value |
@@ -75,7 +75,7 @@ See the full metrics table in Section 5.
 ### `companies` — company master
 | Column | Description |
 |---|---|
-| `company_id` / `security_code` | Company identifier (Bloomberg ticker) |
+| `company_id` / `security_code` | Company identifier (Ticker) |
 | `company_name_ja` / `company_name_en` | Company name (Japanese / English) |
 | `edinet_code` | EDINET filing code, where available |
 | `industry_code` / `industry_name` | Industry classification |
